@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مدير البطولات الاحترافي</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap');
+        body { 
+            font-family: 'Tajawal', sans-serif; 
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        .animate-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* أنميشن النيران */
+        .fire-bg {
+            position: absolute;
+            bottom: 0; left: 0; right: 0; top: 0;
+            background: linear-gradient(0deg, rgba(239, 68, 68, 0.15) 0%, transparent 70%);
+            z-index: 0;
+            overflow: hidden;
+            border-radius: inherit;
+        }
+        .fire-particle {
+            position: absolute;
+            bottom: -20px;
+            background: rgba(249, 115, 22, 0.5);
+            border-radius: 50%;
+            filter: blur(8px);
+            animation: rise 2s infinite ease-in;
+        }
+        @keyframes rise {
+            0% { transform: translateY(0) scale(1); opacity: 0.8; }
+            100% { transform: translateY(-120px) scale(0.5); opacity: 0; }
+        }
+
+        /* أنميشن الثلج */
+        .snow-bg {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 0;
+            overflow: hidden;
+            border-radius: inherit;
+            background: linear-gradient(180deg, rgba(59, 130, 246, 0.08) 0%, transparent 100%);
+        }
+        .snow-particle {
+            position: absolute;
+            top: -10px;
+            background: white;
+            border-radius: 50%;
+            filter: blur(1px);
+            animation: fall 3s infinite linear;
+        }
+        @keyframes fall {
+            0% { transform: translateY(0) translateX(0); opacity: 0; }
+            20% { opacity: 0.8; }
+            100% { transform: translateY(150px) translateX(20px); opacity: 0; }
+        }
+
+        .score-btn { transition: all 0.2s; }
+        .score-btn:active { transform: scale(0.9); }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 transition-colors duration-300">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        const Icon = ({ name, size = 20, className = "" }) => {
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        const FireEffect = () => {
+            const [particles] = useState(() => Array.from({ length: 12 }));
+            return (
+                <div className="fire-bg">
+                    {particles.map((_, i) => (
+                        <div key={i} className="fire-particle" style={{
+                            left: `${Math.random() * 100}%`,
+                            width: `${Math.random() * 25 + 10}px`,
+                            height: `${Math.random() * 25 + 10}px`,
+                            animationDelay: `${Math.random() * 2}s`,
+                            animationDuration: `${Math.random() * 1 + 1}s`
+                        }} />
+                    ))}
+                </div>
+            );
+        };
+
+        const SnowEffect = () => {
+            const [particles] = useState(() => Array.from({ length: 15 }));
+            return (
+                <div className="snow-bg">
+                    {particles.map((_, i) => (
+                        <div key={i} className="snow-particle" style={{
+                            left: `${Math.random() * 100}%`,
+                            width: `${Math.random() * 3 + 2}px`,
+                            height: `${Math.random() * 3 + 2}px`,
+                            animationDelay: `${Math.random() * 3}s`,
+                            animationDuration: `${Math.random() * 2 + 2}s`
+                        }} />
+                    ))}
+                </div>
+            );
+        };
+
+        const MatchTimer = ({ initialDuration, isFinished, isDarkMode, onTimeUp, onStateChange }) => {
+            const [timeLeft, setTimeLeft] = useState(initialDuration * 60);
+            const [isActive, setIsActive] = useState(false);
+            const timerRef = useRef(null);
+
+            useEffect(() => {
+                if (isActive && timeLeft > 0) {
+                    timerRef.current = setInterval(() => setTimeLeft(p => p - 1), 1000);
+                } else if (timeLeft === 0 && isActive) {
+                    setIsActive(false);
+                    clearInterval(timerRef.current);
+                    onTimeUp();
+                }
+                return () => clearInterval(timerRef.current);
+            }, [isActive, timeLeft]);
+
+            useEffect(() => { onStateChange && onStateChange(isActive); }, [isActive]);
+
+            const formatTime = (s) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+
+            return (
+                <div className={`relative flex flex-col items-center p-4 rounded-3xl ${isDarkMode ? 'bg-slate-800/90' : 'bg-white shadow-xl shadow-slate-200/50 border border-slate-100'} w-36 z-10 backdrop-blur-sm`}>
+                    <div className="absolute -top-7 px-4 py-1 bg-gradient-to-r from-red-600 to-amber-600 text-white text-[10px] font-black rounded-full shadow-lg">VS</div>
+                    <div className={`text-3xl font-mono font-black mb-1 ${isFinished ? 'opacity-30' : timeLeft === 0 ? 'text-red-500' : 'text-blue-600'}`}>
+                        {formatTime(timeLeft)}
+                    </div>
+                    {!isFinished && (
+                        <div className="flex gap-2 mt-2">
+                            <button onClick={() => setIsActive(!isActive)} className={`p-2 rounded-xl ${isActive ? 'bg-amber-500' : 'bg-green-600'} text-white shadow-md transition-all active:scale-90`}>
+                                <Icon name={isActive ? "pause" : "play"} size={16} />
+                            </button>
+                            <button onClick={() => { setIsActive(false); setTimeLeft(initialDuration * 60); }} className="p-2 bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300 rounded-xl transition-all">
+                                <Icon name="rotate-ccw" size={16} />
+                            </button>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        function App() {
+            const [isDarkMode, setIsDarkMode] = useState(false);
+            const [teams, setTeams] = useState([]);
+            const [matches, setMatches] = useState([]);
+            const [currentTab, setCurrentTab] = useState('teams');
+            const [newTeamName, setNewTeamName] = useState('');
+            const [settings, setSettings] = useState({ matchDuration: 10 });
+            const [selectedT1, setSelectedT1] = useState('');
+            const [selectedT2, setSelectedT2] = useState('');
+            const [targetRound, setTargetRound] = useState(1);
+            const [manualDuration, setManualDuration] = useState(10); // وقت يدوي مضاف
+            const [activeMatches, setActiveMatches] = useState({});
+
+            useEffect(() => {
+                const saved = localStorage.getItem('tournament_pro_data_v3');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    setTeams(parsed.teams || []);
+                    setMatches(parsed.matches || []);
+                    setSettings(parsed.settings || { matchDuration: 10 });
+                    setTargetRound(parsed.targetRound || 1);
+                    setManualDuration(parsed.settings?.matchDuration || 10);
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('tournament_pro_data_v3', JSON.stringify({ teams, matches, settings, targetRound }));
+            }, [teams, matches, settings, targetRound]);
+
+            useEffect(() => {
+                if (isDarkMode) document.documentElement.classList.add('dark');
+                else document.documentElement.classList.remove('dark');
+            }, [isDarkMode]);
+
+            const deleteMatch = (id) => setMatches(prev => prev.filter(m => m.id !== id));
+            const deleteRound = (round) => setMatches(prev => prev.filter(m => m.round !== round));
+
+            const archivedByRound = useMemo(() => {
+                return matches.filter(m => m.isFinished).reduce((acc, m) => {
+                    if (!acc[m.round]) acc[m.round] = [];
+                    acc[m.round].push(m);
+                    return acc;
+                }, {});
+            }, [matches]);
+
+            const liveByRound = useMemo(() => {
+                return matches.filter(m => !m.isFinished).reduce((acc, m) => {
+                    if (!acc[m.round]) acc[m.round] = [];
+                    acc[m.round].push(m);
+                    return acc;
+                }, {});
+            }, [matches]);
+
+            const leaderboard = useMemo(() => {
+                const stats = teams.reduce((acc, team) => {
+                    acc[team.id] = { id: team.id, name: team.name, p: 0, gd: 0, pts: 0 };
+                    return acc;
+                }, {});
+                matches.filter(m => m.isFinished).forEach(m => {
+                    const s1 = stats[m.team1.id], s2 = stats[m.team2.id];
+                    if (s1 && s2) {
+                        s1.p++; s2.p++;
+                        s1.gd += (m.score1 - m.score2);
+                        s2.gd += (m.score2 - m.score1);
+                        if (m.score1 > m.score2) s1.pts += 3;
+                        else if (m.score1 < m.score2) s2.pts += 3;
+                        else { s1.pts += 1; s2.pts += 1; }
+                    }
+                });
+                return Object.values(stats).sort((a, b) => b.pts - a.pts || b.gd - a.gd);
+            }, [teams, matches]);
+
+            return (
+                <div className={`min-h-screen pb-24 transition-colors duration-300 ${isDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+                    <nav className={`p-4 border-b sticky top-0 z-50 backdrop-blur-md ${isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white/80 border-slate-200 shadow-sm'} flex justify-between items-center transition-all`}>
+                        <div className="flex items-center gap-2">
+                            <div className="bg-blue-600 p-2 rounded-xl text-white shadow-lg"><Icon name="trophy" size={20} /></div>
+                            <h1 className="text-lg font-black tracking-tight">  🥇 البطولات الطوقي </h1>
+                        </div>
+                        <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 transition-transform active:scale-95"><Icon name={isDarkMode ? "sun" : "moon"} size={18} /></button>
+                    </nav>
+
+                    <main className="max-w-4xl mx-auto p-4 md:p-8">
+                        {/* Tabs */}
+                        <div className="flex flex-wrap justify-center gap-2 p-1.5 bg-slate-200/50 dark:bg-slate-800/50 rounded-2xl mb-10 w-fit mx-auto">
+                            {[
+                                { id: 'teams', icon: "users", label: "الفرق" },
+                                { id: 'matches', icon: "gamepad-2", label: "المباريات" },
+                                { id: 'archive', icon: "history", label: "الأرشيف" },
+                                { id: 'leaderboard', icon: "award", label: "الترتيب" }
+                            ].map(tab => (
+                                <button key={tab.id} onClick={() => setCurrentTab(tab.id)} className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-black transition-all ${currentTab === tab.id ? 'bg-white dark:bg-slate-700 shadow-md text-blue-600' : 'text-slate-500 dark:text-slate-400'}`}>
+                                    <Icon name={tab.icon} size={15} /> {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Teams */}
+                        {currentTab === 'teams' && (
+                            <div className="animate-in space-y-6">
+                                <div className={`p-6 rounded-3xl ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'} border flex flex-col md:flex-row gap-3 shadow-sm`}>
+                                    <input type="text" value={newTeamName} onChange={e => setNewTeamName(e.target.value)} placeholder="اسم الفريق الجديد..." className="flex-1 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl outline-none font-bold" />
+                                    <button onClick={() => { if(newTeamName.trim()){ setTeams([...teams, { id: Date.now().toString(), name: newTeamName }]); setNewTeamName(''); } }} className="bg-blue-600 text-white px-8 py-3 rounded-xl font-black shadow-lg shadow-blue-600/20 active:scale-95 transition-all">إضافة فريق</button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    {teams.map(team => (
+                                        <div key={team.id} className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'} flex justify-between items-center group hover:border-blue-500 transition-colors`}>
+                                            <span className="font-bold">{team.name}</span>
+                                            <button onClick={() => setTeams(teams.filter(t => t.id !== team.id))} className="text-red-400 p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"><Icon name="trash-2" size={16}/></button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Matches (Live) */}
+                        {currentTab === 'matches' && (
+                            <div className="animate-in space-y-12">
+                                {/* Match Creator */}
+                                <div className={`p-8 rounded-[2.5rem] border-2 border-dashed ${isDarkMode ? 'border-slate-800 bg-slate-900/40' : 'border-blue-100 bg-blue-50/20'} space-y-6`}>
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                                        <div className="md:col-span-2">
+                                            <label className="text-[10px] font-black opacity-50 px-1 mb-1 block">الجولة</label>
+                                            <input type="number" min="1" value={targetRound} onChange={e => setTargetRound(parseInt(e.target.value) || 1)} className="w-full p-3 rounded-xl bg-white dark:bg-slate-800 border dark:border-slate-700 font-black text-center" />
+                                        </div>
+                                        <div className="md:col-span-2">
+                                            <label className="text-[10px] font-black opacity-50 px-1 mb-1 block">الوقت (د)</label>
+                                            <input type="number" min="1" max="90" value={manualDuration} onChange={e => setManualDuration(parseInt(e.target.value) || 1)} className="w-full p-3 rounded-xl bg-white dark:bg-slate-800 border dark:border-slate-700 font-black text-center text-blue-600" />
+                                        </div>
+                                        <div className="md:col-span-6 grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label className="text-[10px] font-black opacity-50 px-1 mb-1 block">فريق 1</label>
+                                                <select value={selectedT1} onChange={e => setSelectedT1(e.target.value)} className="w-full p-3 rounded-xl bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold text-sm">
+                                                    <option value="">اختر...</option>
+                                                    {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-black opacity-50 px-1 mb-1 block">فريق 2</label>
+                                                <select value={selectedT2} onChange={e => setSelectedT2(e.target.value)} className="w-full p-3 rounded-xl bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold text-sm">
+                                                    <option value="">اختر...</option>
+                                                    {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div className="md:col-span-2">
+                                            <button onClick={() => {
+                                                if (selectedT1 && selectedT2 && selectedT1 !== selectedT2) {
+                                                    setMatches([...matches, { 
+                                                        id: Date.now(), round: targetRound, team1: teams.find(t=>t.id===selectedT1), team2: teams.find(t=>t.id===selectedT2),
+                                                        score1: 0, score2: 0, isFinished: false, duration: manualDuration
+                                                    }]);
+                                                    setSelectedT1(''); setSelectedT2('');
+                                                }
+                                            }} className="w-full bg-blue-600 text-white p-3 rounded-xl flex justify-center items-center shadow-lg shadow-blue-600/30 active:scale-95 transition-all"><Icon name="plus" size={24}/></button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {Object.entries(liveByRound).sort((a,b) => b[0] - a[0]).map(([round, roundMatches]) => (
+                                    <div key={round} className="space-y-6">
+                                        <div className="flex justify-between items-center border-b dark:border-slate-800 pb-4">
+                                            <span className="bg-blue-600 text-white px-4 py-1.5 rounded-full text-xs font-black">جولة {round}</span>
+                                            <button onClick={() => {
+                                                setMatches(prev => prev.map(m => m.round === parseInt(round) ? { ...m, isFinished: true } : m));
+                                                setTargetRound(parseInt(round) + 1);
+                                            }} className="bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-black shadow-md shadow-emerald-600/10 active:scale-95 transition-all">إنهاء الجولة</button>
+                                        </div>
+                                        <div className="grid gap-6">
+                                            {roundMatches.map(m => (
+                                                <div key={m.id} className={`p-8 rounded-[3.5rem] ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xl shadow-slate-200/50'} border relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6 group`}>
+                                                    {activeMatches[m.id] ? <FireEffect /> : <SnowEffect />}
+                                                    <div className="z-10 flex-1 text-center font-black text-xl">{m.team1.name}</div>
+                                                    <div className="z-10 flex items-center gap-4 bg-slate-50/50 dark:bg-slate-800/50 p-2 rounded-3xl border dark:border-slate-700 backdrop-blur-sm">
+                                                        <button onClick={() => setMatches(prev => prev.map(mm => mm.id === m.id ? { ...mm, score1: Math.max(0, mm.score1 - 1) } : mm))} className="score-btn w-10 h-10 bg-white dark:bg-slate-700 rounded-xl text-red-500 shadow-sm"><Icon name="minus" size={16}/></button>
+                                                        <span className="text-4xl font-black w-12 text-center">{m.score1}</span>
+                                                        <button onClick={() => setMatches(prev => prev.map(mm => mm.id === m.id ? { ...mm, score1: mm.score1 + 1 } : mm))} className="score-btn w-10 h-10 bg-blue-600 rounded-xl text-white shadow-md"><Icon name="plus" size={16}/></button>
+                                                    </div>
+                                                    <MatchTimer initialDuration={m.duration} isFinished={false} isDarkMode={isDarkMode} onTimeUp={() => {}} onStateChange={(a) => setActiveMatches(prev => ({...prev, [m.id]: a}))} />
+                                                    <div className="z-10 flex items-center gap-4 bg-slate-50/50 dark:bg-slate-800/50 p-2 rounded-3xl border dark:border-slate-700 backdrop-blur-sm">
+                                                        <button onClick={() => setMatches(prev => prev.map(mm => mm.id === m.id ? { ...mm, score2: Math.max(0, mm.score2 - 1) } : mm))} className="score-btn w-10 h-10 bg-white dark:bg-slate-700 rounded-xl text-red-500 shadow-sm"><Icon name="minus" size={16}/></button>
+                                                        <span className="text-4xl font-black w-12 text-center">{m.score2}</span>
+                                                        <button onClick={() => setMatches(prev => prev.map(mm => mm.id === m.id ? { ...mm, score2: mm.score2 + 1 } : mm))} className="score-btn w-10 h-10 bg-blue-600 rounded-xl text-white shadow-md"><Icon name="plus" size={16}/></button>
+                                                    </div>
+                                                    <div className="z-10 flex-1 text-center font-black text-xl">{m.team2.name}</div>
+                                                    <button onClick={() => deleteMatch(m.id)} className="absolute right-4 top-4 text-slate-300 hover:text-red-500 z-20 transition-colors md:opacity-0 md:group-hover:opacity-100"><Icon name="x-circle" size={20}/></button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Archive */}
+                        {currentTab === 'archive' && (
+                            <div className="animate-in space-y-10">
+                                {Object.keys(archivedByRound).length === 0 ? (
+                                    <div className="text-center py-24 opacity-20 flex flex-col items-center">
+                                        <Icon name="history" size={60} className="mb-4" />
+                                        <p className="font-black">لا يوجد مباريات مؤرشفة</p>
+                                    </div>
+                                ) : (
+                                    Object.entries(archivedByRound).sort((a,b) => b[0] - a[0]).map(([round, roundMatches]) => (
+                                        <div key={round} className="space-y-4">
+                                            <div className="flex justify-between items-center bg-slate-100 dark:bg-slate-900/50 px-6 py-4 rounded-3xl border border-transparent dark:border-slate-800">
+                                                <h2 className="font-black text-blue-600">الجولة {round}</h2>
+                                                <button onClick={() => { if(confirm('حذف الجولة بالكامل؟')) deleteRound(parseInt(round)); }} className="text-red-400 hover:text-red-600 text-xs font-black flex items-center gap-2"><Icon name="trash-2" size={14}/> حذف الجولة</button>
+                                            </div>
+                                            <div className="grid gap-3">
+                                                {roundMatches.map(m => (
+                                                    <div key={m.id} className={`p-6 rounded-[2.5rem] border ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100 shadow-sm'} flex items-center justify-between group relative`}>
+                                                        <div className="flex-1 text-center font-bold text-sm">{m.team1.name}</div>
+                                                        <div className="mx-4 flex items-center gap-4 bg-slate-50 dark:bg-slate-800 px-6 py-2 rounded-2xl font-black text-xl border dark:border-slate-700">
+                                                            <span className={m.score1 > m.score2 ? 'text-emerald-500' : 'opacity-40'}>{m.score1}</span>
+                                                            <span className="opacity-10 text-[10px]">VS</span>
+                                                            <span className={m.score2 > m.score1 ? 'text-emerald-500' : 'opacity-40'}>{m.score2}</span>
+                                                        </div>
+                                                        <div className="flex-1 text-center font-bold text-sm">{m.team2.name}</div>
+                                                        <button onClick={() => deleteMatch(m.id)} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-all p-3 text-red-400 hover:text-red-600"><Icon name="trash" size={16}/></button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        )}
+
+                        {/* Leaderboard */}
+                        {currentTab === 'leaderboard' && (
+                            <div className="animate-in">
+                                <div className={`p-8 rounded-[3rem] ${isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-xl shadow-slate-200/50'} border overflow-x-auto`}>
+                                    <div className="flex items-center gap-3 mb-8"><Icon name="medal" className="text-amber-500" /><h2 className="text-xl font-black">جدول الترتيب</h2></div>
+                                    <table className="w-full text-right border-collapse min-w-[500px]">
+                                        <thead>
+                                            <tr className="border-b dark:border-slate-800 text-[10px] font-black opacity-40 uppercase tracking-widest">
+                                                <th className="pb-4 px-4">#</th>
+                                                <th className="pb-4 px-4">الفريق</th>
+                                                <th className="pb-4 px-4 text-center">لعب</th>
+                                                <th className="pb-4 px-4 text-center">الفارق</th>
+                                                <th className="pb-4 px-4 text-center">النقاط</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {leaderboard.map((stat, idx) => (
+                                                <tr key={stat.id} className="border-b border-slate-50 dark:border-slate-800/50 last:border-0 font-bold transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                                                    <td className="py-5 px-4 opacity-30">{idx + 1}</td>
+                                                    <td className="py-5 px-4 font-black">{stat.name}</td>
+                                                    <td className="py-5 px-4 text-center opacity-50">{stat.p}</td>
+                                                    <td className="py-5 px-4 text-center font-mono">
+                                                        <span className={stat.gd > 0 ? 'text-emerald-500' : stat.gd < 0 ? 'text-red-500' : ''}>
+                                                            {stat.gd > 0 ? `+${stat.gd}` : stat.gd}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-5 px-4 text-center">
+                                                        <span className="bg-blue-600 text-white px-4 py-1.5 rounded-xl shadow-md">{stat.pts}</span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {/* Navigation */}
+                    <div className="md:hidden fixed bottom-6 left-6 right-6 p-2 flex justify-around rounded-[2.5rem] bg-white/90 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-800 shadow-2xl z-50">
+                        {[
+                            { id: 'teams', icon: "users" },
+                            { id: 'matches', icon: "gamepad-2" },
+                            { id: 'archive', icon: "history" },
+                            { id: 'leaderboard', icon: "award" }
+                        ].map(tab => (
+                            <button key={tab.id} onClick={() => setCurrentTab(tab.id)} className={`p-4 transition-all rounded-full ${currentTab === tab.id ? 'bg-blue-600 text-white shadow-xl -translate-y-4 scale-110' : 'text-slate-400'}`}>
+                                <Icon name={tab.icon} size={22} />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
